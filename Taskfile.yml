@@ -1,0 +1,230 @@
+# yaml-language-server: $schema=https://taskfile.dev/schema.json
+
+version: '3'
+
+run: when_changed
+
+vars:
+    QT_VERSION: "6.10.3"
+    QT_VERSION_MINOR: "6.10"
+    DIR: /tmp/build
+    CONTAINER_IMAGE: debian:13
+    CONTAINER_NAME: pyside6_build
+    DOCKER_VOLUMES: "-v {{.USER_WORKING_DIR}}/build:/tmp/build -v {{.TASKFILE_DIR}}/src:/src:ro"
+    DOCKER_ROOT: "docker exec {{.CONTAINER_NAME}}"
+    DOCKER: "docker exec --user $(id -u) {{.CONTAINER_NAME}}"
+
+    DEPENDENCIES:
+        bison
+        build-essential
+        ca-certificates
+        clang
+        cmake
+        flex
+        git
+        gperf
+        libclang-dev
+        libdbus-1-dev
+        libfontconfig1-dev
+        libfontconfig-dev
+        libfreetype-dev
+        libgl1-mesa-dev
+        libgl-dev
+        libglib2.0-dev
+        libgtk-3-dev
+        libice-dev
+        libnss3-dev
+        libpython3-dev
+        libsm-dev
+        libssl-dev
+        libx11-dev
+        libx11-xcb-dev
+        libxcb1-dev
+        libxcb-cursor-dev
+        libxcb-glx0-dev
+        libxcb-icccm4-dev
+        libxcb-image0-dev
+        libxcb-keysyms1-dev
+        libxcb-randr0-dev
+        libxcb-render0-dev
+        libxcb-render-util0-dev
+        libxcb-shape0-dev
+        libxcb-shm0-dev
+        libxcb-sync-dev
+        libxcb-util-dev
+        libxcb-xfixes0-dev
+        libxcb-xinerama0-dev
+        libxcb-xinput-dev
+        libxcb-xkb-dev
+        libxext-dev
+        libxfixes-dev
+        libxi-dev
+        libxkbcommon-dev
+        libxkbcommon-x11-dev
+        libxrender-dev
+        llvm-19-dev
+        ninja-build
+        nodejs
+        protobuf-compiler
+        python3
+        python3-html5lib
+        python3-venv
+        wget
+        libxkbfile-dev
+        libxshmfence-dev
+        libdrm-dev
+        libgbm-dev
+        libxcb-dri3-dev
+        patch
+tasks:
+    default:
+
+    container:
+        status:
+            - docker container inspect {{.CONTAINER_NAME}}
+        cmds:
+            - mkdir -p build
+            - docker run -ti --detach {{.DOCKER_VOLUMES}} --name {{.CONTAINER_NAME}} {{.CONTAINER_IMAGE}} /bin/bash
+
+    debug:
+        deps:
+            - container
+        cmds:
+            - "docker exec -ti --user $(id -u) {{.CONTAINER_NAME}} /bin/bash"
+
+    debug_root:
+        deps:
+            - container
+        cmds:
+            - "docker exec -ti {{.CONTAINER_NAME}} /bin/bash"
+
+    cleanup_container:
+        if: docker container inspect {{.CONTAINER_NAME}}
+        cmds:
+            - docker container rm --force {{.CONTAINER_NAME}}
+
+    apt_packages:
+        deps: [container]
+        status:
+            - "{{.DOCKER}} dpkg -s {{.DEPENDENCIES}}"
+        cmds:
+            - "{{.DOCKER_ROOT}} apt-get update"
+            - "{{.DOCKER_ROOT}} apt-get install --no-install-recommends -y {{.DEPENDENCIES}}"
+
+    qt_source:
+        deps: [container, apt_packages]
+        status:
+            - "{{.DOCKER}} test -d {{.DIR}}/qt_source"
+        cmds:
+            - |
+                {{.DOCKER}} bash -c '
+                   set -eu 
+                   mkdir {{.DIR}}/qt_source
+                   cd {{.DIR}}/qt_source
+                   wget --progress=bar:force:noscroll https://download.qt.io/archive/qt/{{.QT_VERSION_MINOR}}/{{.QT_VERSION}}/single/qt-everywhere-src-{{.QT_VERSION}}.tar.xz
+                   tar xaf *.tar.xz
+                   rm *.tar.xz
+                '
+
+    qt_configure:
+        deps: [container, apt_packages, qt_source]
+        status:
+            - "{{.DOCKER}} test -d {{.DIR}}/qt_build"
+        cmds:
+            - |
+                {{.DOCKER}} bash -c '
+                   set -eu 
+                   mkdir -p {{.DIR}}/qt_build
+                   cd {{.DIR}}/qt_build
+                   {{.DIR}}/qt_source/qt-everywhere-*/configure -xcb -no-sbom -submodules qtbase,qttools,qtwebengine,qtwebchannel -prefix {{.DIR}}/qt_install -- -Wno-dev | tee {{.DIR}}/qt_configure.log
+                '
+    
+
+    qt_build:
+        deps: [container, apt_packages, qt_source, qt_configure]
+        status:
+            - "{{.DOCKER}} test -d {{.DIR}}/qt_install"
+        cmds:
+            - |
+                {{.DOCKER}} bash -c '
+                   set -eu 
+                   mkdir -p {{.DIR}}/qt_install
+                   cd {{.DIR}}/qt_build
+                   cmake --build . --parallel $(nproc) | tee {{.DIR}}/qt_build.log
+                   cmake --install . | tee {{.DIR}}/qt_install.log
+                '
+
+    pyside_source:
+        deps: [container, apt_packages]
+        status:
+            - "{{.DOCKER}} test -d {{.DIR}}/pyside_source"
+        cmds:
+            - |
+                {{.DOCKER}} bash -c '
+                   set -eu 
+                   mkdir {{.DIR}}/pyside_source
+                   cd {{.DIR}}/pyside_source 
+                   wget --progress=bar:force:noscroll https://download.qt.io/official_releases/QtForPython/pyside6/PySide6-{{.QT_VERSION}}-src/pyside-setup-everywhere-src-{{.QT_VERSION}}.tar.xz
+                   tar xaf *.tar.xz
+                   rm *.tar.xz
+                   patch {{.DIR}}/pyside_source/pyside-setup-everywhere-src-6.10.3/build_scripts/platforms/linux.py /src/pyside.patch
+                '
+
+    pyside_build_venv:
+        deps: [container, apt_packages,pyside_source]
+        status:
+            - "{{.DOCKER}} test -d {{.DIR}}/pyside_build_venv"
+        cmds:
+            - |
+                {{.DOCKER}} bash -c '
+                   set -eu
+                   python3 -m venv {{.DIR}}/pyside_build_venv
+                   {{.DIR}}/pyside_build_venv/bin/pip install -r {{.DIR}}/pyside_source/pyside-setup-everywhere-src*/requirements.txt pyproject-hooks
+                '            
+
+    pyside_build:
+        aliases: [build]
+        deps: [container, apt_packages, pyside_source, pyside_build_venv, qt_build]
+        status:
+            - "test -d dist"
+        cmds:
+            - |
+                {{.DOCKER}} bash -c '
+                   set -eu
+                   cd {{.DIR}}/pyside_source/pyside-setup-everywhere-src*
+                   {{.DIR}}/pyside_build_venv/bin/python3 setup.py build \
+                        --qtpaths={{.DIR}}/qt_install/bin/qtpaths \
+                        --ignore-git \
+                        --parallel=$(nproc) \
+                        --standalone \
+                        --reuse-build \
+                        --no-qt-tools \
+                        --module-subset=Core,Gui,Widgets,WebChannel,WebEngineCore,WebEngineWidgets | tee {{.DIR}}/pyside_build.log
+                   {{.DIR}}/pyside_build_venv/bin/python3 create_wheels.py | tee {{.DIR}}/pyside_wheels.log
+                '
+            - mv build/pyside_source/pyside-setup-everywhere-src*/dist ./
+            -   task: tests
+
+    test:
+        internal: true
+        cmds:
+            - rm -rf testvenv
+            - uv venv --seed --python {{.PYVER}} testvenv
+            - testvenv/bin/pip install dist/*.whl
+            - testvenv/bin/pip install pytest
+            - testvenv/bin/pytest pytest -p no:cacheprovider src/test_qt.py
+            -   defer: rm -rf testvenv
+
+
+    tests:
+        preconditions:
+            - test -d dist
+        cmds:
+            -   for: ["3.11", "3.12", "3.13", "3.14"]
+                task: test
+                vars:
+                    PYVER: "{{.ITEM}}"
+
+    clean:
+        -   task: cleanup_container
+        - rm -rf build

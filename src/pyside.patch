@@ -1,0 +1,11 @@
+--- linux.py.orig	2026-05-16 22:40:54.513125160 +0200
++++ linux.py	2026-05-16 22:57:16.751136067 +0200
+@@ -16,7 +16,7 @@
+     built_modules = _vars['built_modules']
+ 
+     constrain_modules = None
+-    copy_plugins = True
++    copy_plugins = False
+     copy_qml = True
+     copy_translations = True
+     copy_qt_conf = True
