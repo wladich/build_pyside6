@@ -7,6 +7,9 @@ set: [errexit, nounset, pipefail]
 vars:
     QT_VERSION: "6.10.3"
     QT_VERSION_MINOR: "6.10"
+    QT_CONFIGURE_SUBMODULES: "qtbase,qttools,qtwebengine,qtwebchannel"
+    PYSIDE_BUILD_MODULE_SUBSET: "Core,Gui,Widgets,Network,PrintSupport,WebChannel,WebEngineCore,WebEngineWidgets"
+
     CONTAINER_IMAGE: debian:13
     CONTAINER_NAME: pyside6_build
 
@@ -138,9 +141,8 @@ tasks:
                    set -o pipefail
                    mkdir -p {{.DIR}}/qt_build
                    cd {{.DIR}}/qt_build
-                   {{.DIR}}/qt_source/qt-everywhere-*/configure -xcb -no-sbom -submodules qtbase,qttools,qtwebengine,qtwebchannel -prefix {{.DIR}}/qt_install -- -Wno-dev 2>&1 | tee {{.DIR}}/qt_configure.log
+                   {{.DIR}}/qt_source/qt-everywhere-*/configure -xcb -no-sbom -submodules {{.QT_CONFIGURE_SUBMODULES}} -prefix {{.DIR}}/qt_install -- -Wno-dev 2>&1 | tee {{.DIR}}/qt_configure.log
                 '
-    
 
     qt_build:
         deps: [container, apt_packages, qt_source, qt_configure]
@@ -204,7 +206,7 @@ tasks:
                         --standalone \
                         --reuse-build \
                         --no-qt-tools \
-                        --module-subset=Core,Gui,Widgets,Network,PrintSupport,WebChannel,WebEngineCore,WebEngineWidgets, 2>&1 | tee {{.DIR}}/pyside_build.log
+                        --module-subset={{.PYSIDE_BUILD_MODULE_SUBSET}} 2>&1 | tee {{.DIR}}/pyside_build.log
                    {{.DIR}}/pyside_build_venv/bin/python3 create_wheels.py 2>&1 | tee {{.DIR}}/pyside_wheels.log
                 '
             - mv build/pyside_source/pyside-setup-everywhere-src*/dist ./
