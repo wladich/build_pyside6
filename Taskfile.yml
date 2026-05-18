@@ -81,6 +81,7 @@ vars:
         libxcb-dri3-dev
 tasks:
     default:
+        task --list-all
 
     container:
         status:
@@ -190,6 +191,7 @@ tasks:
 
     pyside_build:
         aliases: [build]
+        desc: Build everything and run tests
         deps: [container, apt_packages, pyside_source, pyside_build_venv, qt_build]
         status:
             - "test -d dist"
@@ -233,5 +235,7 @@ tasks:
                     PYVER: "{{.ITEM}}"
 
     clean:
+        desc: Remove container and build directory (but keep built wheels in ./dist)
+        cmds:
         -   task: cleanup_container
         - rm -rf build
