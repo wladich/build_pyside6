@@ -3,7 +3,7 @@
 version: '3'
 
 run: when_changed
-
+set: [errexit, nounset, pipefail]
 vars:
     QT_VERSION: "6.10.3"
     QT_VERSION_MINOR: "6.10"
@@ -118,7 +118,8 @@ tasks:
         cmds:
             - |
                 {{.DOCKER}} bash -c '
-                   set -eu 
+                   set -eu
+                   set -o pipefail
                    mkdir {{.DIR}}/qt_source
                    cd {{.DIR}}/qt_source
                    wget --progress=bar:force:noscroll https://download.qt.io/archive/qt/{{.QT_VERSION_MINOR}}/{{.QT_VERSION}}/single/qt-everywhere-src-{{.QT_VERSION}}.tar.xz
@@ -133,10 +134,11 @@ tasks:
         cmds:
             - |
                 {{.DOCKER}} bash -c '
-                   set -eu 
+                   set -eu
+                   set -o pipefail
                    mkdir -p {{.DIR}}/qt_build
                    cd {{.DIR}}/qt_build
-                   {{.DIR}}/qt_source/qt-everywhere-*/configure -xcb -no-sbom -submodules qtbase,qttools,qtwebengine,qtwebchannel -prefix {{.DIR}}/qt_install -- -Wno-dev | tee {{.DIR}}/qt_configure.log
+                   {{.DIR}}/qt_source/qt-everywhere-*/configure -xcb -no-sbom -submodules qtbase,qttools,qtwebengine,qtwebchannel -prefix {{.DIR}}/qt_install -- -Wno-dev 2>&1 | tee {{.DIR}}/qt_configure.log
                 '
     
 
@@ -147,11 +149,12 @@ tasks:
         cmds:
             - |
                 {{.DOCKER}} bash -c '
-                   set -eu 
+                   set -eu
+                   set -o pipefail
                    mkdir -p {{.DIR}}/qt_install
                    cd {{.DIR}}/qt_build
-                   cmake --build . --parallel $(nproc) | tee {{.DIR}}/qt_build.log
-                   cmake --install . | tee {{.DIR}}/qt_install.log
+                   cmake --build . --parallel $(nproc) 2>&1 | tee {{.DIR}}/qt_build.log
+                   cmake --install . 2>&1 | tee {{.DIR}}/qt_install.log
                 '
 
     pyside_source:
@@ -161,7 +164,8 @@ tasks:
         cmds:
             - |
                 {{.DOCKER}} bash -c '
-                   set -eu 
+                   set -eu
+                   set -o pipefail
                    mkdir {{.DIR}}/pyside_source
                    cd {{.DIR}}/pyside_source 
                    wget --progress=bar:force:noscroll https://download.qt.io/official_releases/QtForPython/pyside6/PySide6-{{.QT_VERSION}}-src/pyside-setup-everywhere-src-{{.QT_VERSION}}.tar.xz
@@ -178,6 +182,7 @@ tasks:
             - |
                 {{.DOCKER}} bash -c '
                    set -eu
+                   set -o pipefail
                    python3 -m venv {{.DIR}}/pyside_build_venv
                    {{.DIR}}/pyside_build_venv/bin/pip install -r {{.DIR}}/pyside_source/pyside-setup-everywhere-src*/requirements.txt pyproject-hooks
                 '            
@@ -191,6 +196,7 @@ tasks:
             - |
                 {{.DOCKER}} bash -c '
                    set -eu
+                   set -o pipefail
                    cd {{.DIR}}/pyside_source/pyside-setup-everywhere-src*
                    {{.DIR}}/pyside_build_venv/bin/python3 setup.py build \
                         --qtpaths={{.DIR}}/qt_install/bin/qtpaths \
@@ -199,8 +205,8 @@ tasks:
                         --standalone \
                         --reuse-build \
                         --no-qt-tools \
-                        --module-subset=Core,Gui,Widgets,WebChannel,WebEngineCore,WebEngineWidgets | tee {{.DIR}}/pyside_build.log
-                   {{.DIR}}/pyside_build_venv/bin/python3 create_wheels.py | tee {{.DIR}}/pyside_wheels.log
+                        --module-subset=Core,Gui,Widgets,Network,PrintSupport,WebChannel,WebEngineCore,WebEngineWidgets, 2>&1 | tee {{.DIR}}/pyside_build.log
+                   {{.DIR}}/pyside_build_venv/bin/python3 create_wheels.py 2>&1 | tee {{.DIR}}/pyside_wheels.log
                 '
             - mv build/pyside_source/pyside-setup-everywhere-src*/dist ./
             -   task: tests
@@ -212,7 +218,7 @@ tasks:
             - uv venv --seed --python {{.PYVER}} testvenv
             - testvenv/bin/pip install dist/*.whl
             - testvenv/bin/pip install pytest
-            - testvenv/bin/pytest pytest -p no:cacheprovider src/test_qt.py
+            - testvenv/bin/pytest -p no:cacheprovider src/test_qt.py
             -   defer: rm -rf testvenv
 
 
