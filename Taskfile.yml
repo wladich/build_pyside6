@@ -75,7 +75,6 @@ vars:
         libdrm-dev
         libgbm-dev
         libxcb-dri3-dev
-        patch
 tasks:
     default:
 
@@ -171,7 +170,6 @@ tasks:
                    wget --progress=bar:force:noscroll https://download.qt.io/official_releases/QtForPython/pyside6/PySide6-{{.QT_VERSION}}-src/pyside-setup-everywhere-src-{{.QT_VERSION}}.tar.xz
                    tar xaf *.tar.xz
                    rm *.tar.xz
-                   patch {{.DIR}}/pyside_source/pyside-setup-everywhere-src-6.10.3/build_scripts/platforms/linux.py /src/pyside.patch
                 '
 
     pyside_build_venv:
