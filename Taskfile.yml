@@ -7,10 +7,11 @@ set: [errexit, nounset, pipefail]
 vars:
     QT_VERSION: "6.10.3"
     QT_VERSION_MINOR: "6.10"
-    DIR: /tmp/build
     CONTAINER_IMAGE: debian:13
     CONTAINER_NAME: pyside6_build
-    DOCKER_VOLUMES: "-v {{.USER_WORKING_DIR}}/build:/tmp/build -v {{.TASKFILE_DIR}}/src:/src:ro"
+
+    DIR: /tmp/build
+    DOCKER_VOLUMES: "-v {{.USER_WORKING_DIR}}/build:{{.DIR}} -v {{.TASKFILE_DIR}}/src:/src:ro"
     DOCKER_ROOT: "docker exec {{.CONTAINER_NAME}}"
     DOCKER: "docker exec --user $(id -u) {{.CONTAINER_NAME}}"
 
